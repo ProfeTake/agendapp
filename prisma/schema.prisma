@@ -1,0 +1,98 @@
+// Esquema de base de datos del SaaS de Agendamiento (ver docs/TDD.md §2.3)
+// La base de datos vive en Supabase (PostgreSQL). Prisma se usa como fuente
+// de verdad del modelo de datos y para generar el cliente tipado del backend.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Tenant {
+  id           String        @id @default(uuid())
+  name         String
+  slug         String        @unique // app.tu-saas.com/<slug>
+  createdAt    DateTime      @default(now()) @map("created_at")
+  users        User[]
+  services     Service[]
+  appointments Appointment[]
+
+  @@map("tenants")
+}
+
+model User {
+  id           String        @id @default(uuid())
+  tenantId     String        @map("tenant_id")
+  role         Role          @default(STAFF)
+  name         String
+  phone        String
+  createdAt    DateTime      @default(now()) @map("created_at")
+  tenant       Tenant        @relation(fields: [tenantId], references: [id])
+  appointments Appointment[] @relation("StaffAppointments")
+
+  @@index([tenantId])
+  @@map("users")
+}
+
+model Service {
+  id           String        @id @default(uuid())
+  tenantId     String        @map("tenant_id")
+  name         String
+  durationMin  Int           @map("duration_min") // ej: 30, 45, 60
+  price        Float?
+  createdAt    DateTime      @default(now()) @map("created_at")
+  tenant       Tenant        @relation(fields: [tenantId], references: [id])
+  appointments Appointment[]
+
+  @@index([tenantId])
+  @@map("services")
+}
+
+model Appointment {
+  id           String   @id @default(uuid())
+  tenantId     String   @map("tenant_id")
+  staffId      String   @map("staff_id")
+  serviceId    String?  @map("service_id")
+  clientName   String   @map("client_name")
+  clientPhone  String   @map("client_phone")
+  startTime    DateTime @map("start_time")
+  endTime      DateTime @map("end_time")
+  status       Status   @default(PENDING)
+  confirmToken String?  @unique @map("confirm_token") // Token de un solo uso
+  createdAt    DateTime @default(now()) @map("created_at")
+  tenant       Tenant   @relation(fields: [tenantId], references: [id])
+  staff        User     @relation("StaffAppointments", fields: [staffId], references: [id])
+  service      Service? @relation(fields: [serviceId], references: [id])
+
+  @@index([tenantId, staffId, startTime])
+  @@map("appointments")
+}
+
+// Códigos OTP enviados al cliente final para validar su teléfono.
+model OtpCode {
+  id        String   @id @default(uuid())
+  phone     String
+  codeHash  String   @map("code_hash") // nunca se guarda el código en claro
+  expiresAt DateTime @map("expires_at")
+  attempts  Int      @default(0)
+  verified  Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([phone, createdAt])
+  @@map("otp_codes")
+}
+
+enum Role {
+  ADMIN
+  STAFF
+}
+
+enum Status {
+  PENDING
+  CONFIRMED
+  CANCELED
+}

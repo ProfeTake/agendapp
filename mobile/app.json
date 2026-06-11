@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "AgendApp",
+    "slug": "agendapp",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#121212",
+    "splash": {
+      "backgroundColor": "#121212"
+    },
+    "ios": {
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "com.agendapp.pro"
+    },
+    "updates": {
+      "enabled": true
+    }
+  }
+}

@@ -1,0 +1,155 @@
+openapi: 3.1.0
+info:
+  title: AgendApp API
+  version: 0.1.0
+  description: >
+    API REST del Micro-SaaS de agendamiento (ver docs/TDD.md). Diseñada para
+    consumo por la web del cliente final, la app del profesional y agentes de IA.
+servers:
+  - url: /api
+paths:
+  /send-otp:
+    post:
+      summary: Envía un código OTP por SMS/WhatsApp al cliente final
+      description: >
+        Rate limit: máximo 3 intentos por IP y por teléfono cada 10 minutos.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone:
+                  type: string
+                  example: "+56912345678"
+      responses:
+        "200":
+          description: Código enviado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  ttlSeconds: { type: integer, example: 300 }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "429":
+          description: Límite de intentos excedido
+  /appointments:
+    post:
+      summary: Crea una reserva validando el código OTP en la misma llamada
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                [tenantSlug, serviceId, staffId, startTime, clientName, clientPhone, otpCode]
+              properties:
+                tenantSlug: { type: string, example: don-tito }
+                serviceId: { type: string }
+                staffId: { type: string }
+                startTime: { type: string, format: date-time }
+                clientName: { type: string }
+                clientPhone: { type: string }
+                otpCode: { type: string, example: "123456" }
+      responses:
+        "201":
+          description: Reserva confirmada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+                  status: { type: string, enum: [PENDING, CONFIRMED, CANCELED] }
+                  startTime: { type: string, format: date-time }
+                  endTime: { type: string, format: date-time }
+                  icsUrl: { type: string }
+        "401": { description: OTP incorrecto o expirado }
+        "409": { description: El horario acaba de ser tomado }
+  /appointments/{id}/ics:
+    get:
+      summary: Descarga el evento .ics de la cita
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Archivo iCalendar
+          content:
+            text/calendar: {}
+        "404": { description: Cita no encontrada }
+  /tenants/{slug}/availability:
+    get:
+      summary: Horas disponibles de un día para un servicio
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+        - name: date
+          in: query
+          required: true
+          schema: { type: string, format: date, example: "2026-06-15" }
+        - name: serviceId
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Lista de cupos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  date: { type: string, format: date }
+                  serviceId: { type: string }
+                  slots:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        startTime: { type: string, format: date-time }
+                        staffId: { type: string }
+  /tenants/{slug}/agenda:
+    get:
+      summary: Agenda del día para la app del profesional
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+        - name: date
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: Citas, staff y servicios del tenant
+    post:
+      summary: Registra una cita manual (walk-in) desde la app del profesional
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [staffId, serviceId, clientName, startTime]
+              properties:
+                staffId: { type: string }
+                serviceId: { type: string }
+                clientName: { type: string }
+                clientPhone: { type: string }
+                startTime: { type: string, format: date-time }
+      responses:
+        "201": { description: Cita creada }
+components:
+  responses:
+    BadRequest:
+      description: Parámetros inválidos
